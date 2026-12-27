@@ -48,10 +48,15 @@ class TraySupportTests(unittest.TestCase):
         pystray.Icon = Icon
         pil = types.ModuleType("PIL")
         pil.__path__ = []
-        pil.Image = types.SimpleNamespace(new=lambda *args, **kwargs: object())
-        pil.ImageDraw = types.SimpleNamespace(Draw=lambda image: types.SimpleNamespace(
-            rounded_rectangle=lambda *a, **k: None, text=lambda *a, **k: None
-        ))
+        artwork = object()
+
+        class SourceImage:
+            def convert(self, mode):
+                self.mode = mode
+                return artwork
+
+        pil.Image = types.SimpleNamespace(open=lambda stream: SourceImage())
+        self.artwork = artwork
         return pystray, pil, icon_holder
 
     def test_icon_reports_ready_and_has_restore_and_exit_menu(self):
@@ -60,6 +65,7 @@ class TraySupportTests(unittest.TestCase):
         with patch.dict(sys.modules, {"pystray": pystray, "PIL": pil}):
             icon = tray_support.start_tray(lambda: called.append("restore"), lambda: called.append("exit"))
         self.assertIs(icon, holder["icon"])
+        self.assertIs(icon.image, self.artwork)
         self.assertEqual([item.text for item in icon.menu], ["Restore Reza VPN", "Exit app"])
         for item in icon.menu:
             item.action(icon, item)
