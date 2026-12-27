@@ -19,17 +19,16 @@ class WarpError(RuntimeError):
 
 
 def resolve_cli() -> str | None:
-    """Find warp-cli on PATH or in Cloudflare's documented Windows install folder."""
-    found = shutil.which("warp-cli.exe") or shutil.which(CLI)
-    if found:
-        return found
+    """Prefer Cloudflare's install path, then fall back to its PATH entry."""
     for variable in ("ProgramFiles", "ProgramFiles(x86)"):
         root = os.environ.get(variable)
         if root:
             candidate = Path(root) / "Cloudflare" / "Cloudflare WARP" / "warp-cli.exe"
             if candidate.is_file():
                 return str(candidate)
-    return None
+    # Cloudflare adds warp-cli to PATH. Use this only when the documented
+    # install location is absent (for custom installations or future layouts).
+    return shutil.which("warp-cli.exe") or shutil.which(CLI)
 
 
 def parse_protocol(settings: str) -> str | None:
@@ -162,7 +161,9 @@ def register_workflow() -> str:
 
 def disconnect_workflow() -> str:
     run_cli("disconnect")
-    state, mode, protocol = status_report()
+    # Disconnect is a safety action and must not depend on the currently
+    # configured mode/protocol being the app's preferred values.
+    state, mode, protocol = inspect_status()
     if state not in ("disconnected", "unknown"):
         raise WarpError(f"Disconnect was requested; the CLI still reports {state}.")
     if state == "unknown":
