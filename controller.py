@@ -73,6 +73,10 @@ def run_cli(*args: str, timeout: float = TIMEOUT_SECONDS) -> str:
         result = subprocess.run(
             [executable, *args], check=False, capture_output=True, text=True,
             timeout=timeout, shell=False,
+            # The GUI is built with PyInstaller's --windowed flag. Prevent
+            # launching warp-cli from creating a transient console window on
+            # Windows; the fallback keeps non-Windows tests portable.
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except subprocess.TimeoutExpired as exc:
         raise WarpError("The WARP command timed out. Check the Cloudflare client and try again.") from exc
