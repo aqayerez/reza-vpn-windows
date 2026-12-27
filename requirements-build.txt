@@ -1,2 +1,4 @@
-# Build tooling only; the application runtime uses the Python standard library.
+# Build tooling and GUI runtime libraries bundled into the standalone Windows exe.
 pyinstaller>=6.11,<7
+pystray>=0.19.5,<1
+Pillow>=10,<13
