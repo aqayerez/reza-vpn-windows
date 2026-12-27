@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 import controller
+import icon_assets
 import installer
 from close_lifecycle import CloseLifecycle
 
@@ -39,6 +40,10 @@ class RezaVPNApp(CloseLifecycle):
         self.root.title(APP_TITLE)
         self.root.geometry("620x510")
         self.root.minsize(540, 460)
+        self._window_icon = tk.PhotoImage(
+            master=self.root, data=icon_assets.tk_png_data(), format="png"
+        )
+        self.root.iconphoto(True, self._window_icon)
         self.busy = False
         self._buttons: list[ttk.Button] = []
         self._events: queue.Queue = queue.Queue()
