@@ -24,6 +24,17 @@ class ParseTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
+    def test_resolve_prefers_documented_cloudflare_install_path_over_path(self):
+        with (
+            patch.dict(controller.os.environ, {"ProgramFiles": r"C:\Program Files"}, clear=True),
+            patch.object(controller.Path, "is_file", return_value=True),
+            patch("controller.shutil.which") as which,
+        ):
+            resolved = controller.resolve_cli()
+        self.assertIn("Cloudflare", resolved)
+        self.assertTrue(resolved.endswith("warp-cli.exe"))
+        which.assert_not_called()
+
     @patch("controller.subprocess.run")
     @patch("controller.resolve_cli", return_value="C:\\Cloudflare\\warp-cli.exe")
     def test_cli_uses_argument_list_without_shell_or_elevation(self, _resolve, run):
@@ -77,6 +88,20 @@ class CliTests(unittest.TestCase):
 
 
 class WorkflowTests(unittest.TestCase):
+    @patch("controller.run_cli")
+    def test_disconnect_confirms_state_even_when_settings_are_not_preferred(self, run):
+        run.side_effect = ["", "Mode: DNSOnly\nTunnel protocol: WireGuard", "Status: Disconnected"]
+        result = controller.disconnect_workflow()
+        self.assertIn("Disconnected", result)
+        self.assertIn("DNSOnly", result)
+        self.assertIn("WIREGUARD", result)
+
+    @patch("controller.run_cli")
+    def test_disconnect_still_fails_if_cli_reports_connected(self, run):
+        run.side_effect = ["", "Mode: DNSOnly", "Status: Connected"]
+        with self.assertRaisesRegex(controller.WarpError, "still reports connected"):
+            controller.disconnect_workflow()
+
     @patch("controller.run_cli")
     def test_registration_requires_follow_up_cli_confirmation(self, run):
         run.side_effect = ["", "Device is not registered"]
