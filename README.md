@@ -11,6 +11,7 @@ A small English-language GUI that asks **Cloudflare's official WARP CLI** to reg
 3. Return to Reza VPN and select **Refresh**. The WARP CLI must be installed and accessible.
 4. Choose **Register device…** and confirm. Then choose **Connect…** and confirm. Reza VPN requests `warp-cli mode warp+doh`, `warp-cli tunnel protocol set MASQUE`, verifies the reported settings, and then issues `warp-cli connect`.
 5. Use **Refresh** to read CLI status/settings, or **Disconnect…** to request a disconnect.
+6. Closing the window offers **Exit app**, **Run in background**, or **Cancel**. Background mode places a working icon in the Windows notification area; its menu restores the window or exits the app. The window is only hidden after the tray icon reports ready. If tray startup fails, the app stays open and displays the error. Exiting closes this control panel; it does **not** disconnect WARP. An in-progress GUI operation prevents exit until it finishes.
 
 Register, connect, and disconnect each require an explicit confirmation in the GUI. A command failure, timeout, missing CLI, unrecognized status, or unconfirmed setting is shown as unconfirmed—not as success. Registration here is for the consumer WARP client; this app does not enroll a device into an organization's Zero Trust team.
 
@@ -26,8 +27,8 @@ For a local Windows x64 build, with Python 3.12, PyInstaller and Inno Setup inst
 
 ```powershell
 python -m unittest discover -s tests -v
-python -m pip install pyinstaller
-python -m PyInstaller --noconfirm --clean --onefile --windowed --name RezaVPN app.py
+python -m pip install -r requirements-build.txt
+python -m PyInstaller --noconfirm --clean --onefile --windowed --collect-submodules pystray --name RezaVPN app.py
 iscc /Qp setup.iss
 ```
 
@@ -39,10 +40,10 @@ The tests are platform-portable and can be run on Linux with:
 
 ```sh
 python -m unittest discover -s tests -v
-python -m py_compile app.py controller.py installer.py
+python -m py_compile app.py controller.py installer.py tray_support.py
 ```
 
-Linux tests check parsers, fail-closed controller behavior, argument-list/no-shell execution, status confirmation, and the consent-gated official-site handoff. They do **not** exercise a live WARP service, real Windows UAC, Windows Defender, Windows theme behavior, PyInstaller on Windows, or the Inno Setup compiler. A successful Linux test run is not a Windows build or installation test.
+Linux tests check parsers, fail-closed controller behavior, argument-list/no-shell execution, status confirmation, the consent-gated official-site handoff, and mocked tray startup/failure and close behavior. They do **not** exercise a live WARP service, a real Windows notification-area icon, real Windows UAC, Windows Defender, Windows theme behavior, PyInstaller on Windows, or the Inno Setup compiler. A successful Linux test run is not a Windows build or installation test.
 
 ## Windows appearance
 
