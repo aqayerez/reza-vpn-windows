@@ -1,2 +1,55 @@
-# reza-vpn-windows
-Reza VPN Windows client and setup wizard
+# Reza VPN for Windows
+
+A small English-language GUI that asks **Cloudflare's official WARP CLI** to register a consumer WARP device, request WARP + DNS-over-HTTPS mode with the MASQUE tunnel protocol, connect/disconnect, and report what the CLI says. It does not implement a VPN tunnel itself.
+
+> **Routing caveat:** a CLI-reported connection and configured settings are not an independent packet-path test and do not guarantee that every application, packet, or DNS request on the computer is routed through WARP. Reza VPN does not change Windows routing/firewall settings to assert otherwise.
+
+## First use
+
+1. On a supported Windows x64 computer, choose **Setup WARP…**. After confirmation, the app opens Cloudflare's official consumer WARP documentation: <https://developers.cloudflare.com/warp-client/get-started/>.
+2. Read Cloudflare's instructions and install WARP yourself from its official page. The vendor installer may show Windows UAC; review and approve that prompt yourself if you choose. Reza VPN does not download or launch the vendor installer, request elevation, suppress UAC, or bypass it.
+3. Return to Reza VPN and select **Refresh**. The WARP CLI must be installed and accessible.
+4. Choose **Register device…** and confirm. Then choose **Connect…** and confirm. Reza VPN requests `warp-cli mode warp+doh`, `warp-cli tunnel protocol set MASQUE`, verifies the reported settings, and then issues `warp-cli connect`.
+5. Use **Refresh** to read CLI status/settings, or **Disconnect…** to request a disconnect.
+
+Register, connect, and disconnect each require an explicit confirmation in the GUI. A command failure, timeout, missing CLI, unrecognized status, or unconfirmed setting is shown as unconfirmed—not as success. Registration here is for the consumer WARP client; this app does not enroll a device into an organization's Zero Trust team.
+
+Cloudflare may change its CLI output or commands. If the app cannot recognize a value or command, check Cloudflare's current documentation and the installed client's own `warp-cli --help`; do not infer a connected state from this app's window alone.
+
+## Windows build and installer
+
+A GitHub Actions workflow at `.github/workflows/windows-build.yml` runs the portable unit tests on `windows-latest`, builds a one-file GUI executable with PyInstaller, compiles `setup.iss` with Inno Setup, and uploads two **unsigned** artifacts: `RezaVPN.exe` and `RezaVPN-Setup.exe`. It does not publish a release automatically or sign the files.
+
+The Inno Setup wizard installs the standalone GUI per-user under Local AppData (no administrator rights required for the GUI itself), offers an optional desktop shortcut, and can launch the GUI after setup. Installing Cloudflare WARP remains a separate, manual step on Cloudflare's official site.
+
+For a local Windows x64 build, with Python 3.12, PyInstaller and Inno Setup installed:
+
+```powershell
+python -m unittest discover -s tests -v
+python -m pip install pyinstaller
+python -m PyInstaller --noconfirm --clean --onefile --windowed --name RezaVPN app.py
+iscc /Qp setup.iss
+```
+
+The standalone exe is produced under `dist\RezaVPN.exe`; Inno Setup creates `dist\RezaVPN-Setup.exe`.
+
+## Tests and verification status
+
+The tests are platform-portable and can be run on Linux with:
+
+```sh
+python -m unittest discover -s tests -v
+python -m py_compile app.py controller.py installer.py
+```
+
+Linux tests check parsers, fail-closed controller behavior, argument-list/no-shell execution, status confirmation, and the consent-gated official-site handoff. They do **not** exercise a live WARP service, real Windows UAC, Windows Defender, Windows theme behavior, PyInstaller on Windows, or the Inno Setup compiler. A successful Linux test run is not a Windows build or installation test.
+
+## Windows appearance
+
+The GUI reads Windows' `AppsUseLightTheme` preference and applies a matching light/dark control palette. **Refresh** rereads that preference. If the Windows setting cannot be read, the app falls back to light.
+
+## Defender, SmartScreen, and signing
+
+This project does not disable, suppress, evade, or reconfigure Windows Defender, SmartScreen, UAC, or other security controls. It has no obfuscation, Defender exclusions, or installer-side security exceptions. The GitHub build artifacts are **unsigned**; no signature, publisher reputation, or Defender/SmartScreen verification is claimed. Unsigned or newly built executables may trigger warnings or be blocked according to the machine's policy.
+
+For a public release, the publisher should obtain an appropriate code-signing certificate from a trusted certificate authority and Authenticode-sign both the application and installer, with a trusted timestamp, while protecting the signing key. Signing does not guarantee that SmartScreen or antivirus warnings will disappear. This repository currently has no signing certificate or signing workflow.
