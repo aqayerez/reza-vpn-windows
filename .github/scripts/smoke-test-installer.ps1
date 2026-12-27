@@ -146,7 +146,21 @@ finally {
         if (Test-Path -LiteralPath $appPath) {
             $cleanupFailures.Add("Installed executable remains after uninstall: $appPath")
         }
+        # Inno Setup can return before its uninstaller executable and the now
+        # empty install directory have been removed. Poll for bounded delayed
+        # cleanup instead of treating this normal brief delay as a failure.
+        for ($i = 0; $i -lt 15 -and (Test-Path -LiteralPath $installDir); $i++) {
+            Start-Sleep -Seconds 1
+        }
         if (Test-Path -LiteralPath $installDir) {
+            Write-Host 'Remaining install directory entries after the cleanup timeout:'
+            Get-ChildItem -LiteralPath $installDir -Force -Recurse -ErrorAction Continue | ForEach-Object {
+                Write-Host ("  {0} [{1}]" -f $_.FullName, $(if ($_.PSIsContainer) { 'directory' } else { 'file' }))
+            }
+            if (Test-Path -LiteralPath $uninstallLog -PathType Leaf) {
+                Write-Host 'Uninstall log:'
+                Get-Content -LiteralPath $uninstallLog | ForEach-Object { Write-Host $_ }
+            }
             $cleanupFailures.Add("Install directory remains after uninstall: $installDir")
         }
 
