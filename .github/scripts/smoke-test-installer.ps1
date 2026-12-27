@@ -147,7 +147,21 @@ finally {
             $cleanupFailures.Add("Installed executable remains after uninstall: $appPath")
         }
         if (Test-Path -LiteralPath $installDir) {
-            $cleanupFailures.Add("Install directory remains after uninstall: $installDir")
+            Write-Host 'Diagnostic: initial remaining install directory entries:'
+            Get-ChildItem -LiteralPath $installDir -Force -Recurse -ErrorAction Continue | ForEach-Object {
+                Write-Host ("  {0} [{1}]" -f $_.FullName, $(if ($_.PSIsContainer) { 'directory' } else { 'file' }))
+            }
+            if (Test-Path -LiteralPath $uninstallLog -PathType Leaf) {
+                Write-Host 'Diagnostic: uninstall log:'
+                Get-Content -LiteralPath $uninstallLog | ForEach-Object { Write-Host $_ }
+            }
+            for ($i = 1; $i -le 15 -and (Test-Path -LiteralPath $installDir); $i++) {
+                Start-Sleep -Seconds 1
+            }
+            Write-Host ("Diagnostic: install directory still exists after waiting: {0}" -f (Test-Path -LiteralPath $installDir))
+            if (Test-Path -LiteralPath $installDir) {
+                $cleanupFailures.Add("Install directory remains after uninstall: $installDir")
+            }
         }
 
         # Remove only the GUID-named temporary root created by this script, and
