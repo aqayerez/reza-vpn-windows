@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import platform
+import queue
 import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 import controller
 import installer
+from close_lifecycle import CloseLifecycle
 
 APP_TITLE = "Reza VPN"
 DISCLAIMER = (
@@ -31,7 +33,7 @@ def windows_theme_is_light() -> bool:
         return True
 
 
-class RezaVPNApp:
+class RezaVPNApp(CloseLifecycle):
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title(APP_TITLE)
@@ -39,9 +41,16 @@ class RezaVPNApp:
         self.root.minsize(540, 460)
         self.busy = False
         self._buttons: list[ttk.Button] = []
+        self._events: queue.Queue = queue.Queue()
+        self._tray_icon = None
+        self._close_dialog = None
         self._apply_theme()
         self._build_ui()
         self._set_status("Not checked yet. Select Refresh to read Cloudflare WARP status.")
+        self.root.protocol("WM_DELETE_WINDOW", self._on_window_close)
+        # All Tk calls, including work completion and tray-menu actions, are
+        # dispatched by this poll on the Tk main thread.
+        self.root.after(100, self._poll_events)
 
     def _apply_theme(self) -> None:
         light = windows_theme_is_light()
@@ -105,6 +114,28 @@ class RezaVPNApp:
     def _set_status(self, text: str) -> None:
         self.status_var.set(text)
 
+    def _poll_events(self) -> None:
+        """Handle worker and tray events exclusively on Tk's main thread."""
+        while True:
+            try:
+                event = self._events.get_nowait()
+            except queue.Empty:
+                break
+            kind = event[0]
+            if kind == "finished":
+                _, action_name, result, error = event
+                self._finish(action_name, result, error)
+            elif kind == "restore":
+                self.root.deiconify()
+                self.root.lift()
+                self.root.focus_force()
+            elif kind == "tray_exit":
+                self._exit_app()
+        try:
+            self.root.after(100, self._poll_events)
+        except tk.TclError:
+            pass
+
     def _run(self, action_name: str, operation) -> None:
         if self.busy:
             return
@@ -116,9 +147,9 @@ class RezaVPNApp:
         def work() -> None:
             try:
                 result = operation()
-                self.root.after(0, lambda: self._finish(action_name, result, None))
+                self._events.put(("finished", action_name, result, None))
             except Exception as exc:
-                self.root.after(0, lambda error=exc: self._finish(action_name, None, error))
+                self._events.put(("finished", action_name, None, exc))
 
         threading.Thread(target=work, name="RezaVPN-CLI", daemon=True).start()
 
@@ -129,10 +160,11 @@ class RezaVPNApp:
         if error is not None:
             text = f"{action_name} was not confirmed.\n\n{error}"
             self._set_status(text)
-            messagebox.showerror(f"{APP_TITLE} — not confirmed", str(error), parent=self.root)
+            if self.root.state() != "withdrawn":
+                messagebox.showerror(f"{APP_TITLE} — not confirmed", str(error), parent=self.root)
         else:
             self._set_status(result or f"{action_name} completed, but no details were returned.")
-            if action_name != "Refresh":
+            if action_name != "Refresh" and self.root.state() != "withdrawn":
                 messagebox.showinfo(f"{APP_TITLE} — CLI response", result or "No details returned.", parent=self.root)
 
     def refresh(self) -> None:
