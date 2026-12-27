@@ -39,10 +39,13 @@ class CliTests(unittest.TestCase):
     @patch("controller.resolve_cli", return_value="C:\\Cloudflare\\warp-cli.exe")
     def test_cli_uses_argument_list_without_shell_or_elevation(self, _resolve, run):
         run.return_value = subprocess.CompletedProcess([], 0, "ok", "")
-        self.assertEqual(controller.run_cli("status"), "ok")
+        # Model the Windows-only flag on non-Windows test hosts too.
+        with patch.object(controller.subprocess, "CREATE_NO_WINDOW", 0x08000000, create=True):
+            self.assertEqual(controller.run_cli("status"), "ok")
         args, kwargs = run.call_args
         self.assertEqual(args[0], ["C:\\Cloudflare\\warp-cli.exe", "status"])
         self.assertFalse(kwargs["shell"])
+        self.assertEqual(kwargs["creationflags"], 0x08000000)
         self.assertNotIn("runas", args[0])
         self.assertNotIn("sudo", args[0])
 
