@@ -19,7 +19,7 @@ Cloudflare may change its CLI output or commands. If the app cannot recognize a 
 
 ## Windows build and installer
 
-A GitHub Actions workflow at `.github/workflows/windows-build.yml` runs the portable unit tests on `windows-latest`, builds a one-file GUI executable with PyInstaller, compiles `setup.iss` with Inno Setup, and uploads two **unsigned** artifacts: `RezaVPN.exe` and `RezaVPN-Setup.exe`. It does not publish a release automatically or sign the files.
+A GitHub Actions workflow at `.github/workflows/windows-build.yml` runs the portable unit tests on `windows-latest`, builds a one-file GUI executable with PyInstaller, compiles `setup.iss` with Inno Setup, and runs an isolated installer smoke test before uploading two **unsigned** artifacts: `RezaVPN.exe` and `RezaVPN-Setup.exe`. The smoke test silently installs per-user into a unique directory under the runner's temporary folder (without creating shortcuts), checks the installed executable, starts it briefly to detect immediate exit, stops only that test process, silently uninstalls, and checks that the executable and install directory were removed. It does not publish a release automatically or sign the files.
 
 The Inno Setup wizard installs the standalone GUI per-user under Local AppData (no administrator rights required for the GUI itself), offers an optional desktop shortcut, and can launch the GUI after setup. Installing Cloudflare WARP remains a separate, manual step on Cloudflare's official site.
 
@@ -46,7 +46,7 @@ python -m unittest discover -s tests -v
 python -m py_compile app.py controller.py installer.py tray_support.py
 ```
 
-Linux tests check parsers, fail-closed controller behavior, argument-list/no-shell execution, status confirmation, the consent-gated official-site handoff, and mocked tray startup/failure and close behavior. They do **not** exercise a live WARP service, a real Windows notification-area icon, real Windows UAC, Windows Defender, Windows theme behavior, PyInstaller on Windows, or the Inno Setup compiler. A successful Linux test run is not a Windows build or installation test.
+Linux tests check parsers, fail-closed controller behavior, argument-list/no-shell execution, status confirmation, the consent-gated official-site handoff, and mocked tray startup/failure and close behavior. They do **not** exercise a live WARP service, a real Windows notification-area icon, real Windows UAC, Windows Defender, Windows theme behavior, PyInstaller on Windows, or the Inno Setup compiler. The Windows Actions job additionally compiles the installer and smoke-tests a temporary per-user install, brief process startup, and uninstall/removal. That smoke test is not a full end-user installation check: it does not verify WARP, GUI behavior or appearance, real Windows UAC, Defender/SmartScreen, or behavior on a user's machine. A successful Linux test run alone is not a Windows build or installation test.
 
 ## Windows appearance
 
