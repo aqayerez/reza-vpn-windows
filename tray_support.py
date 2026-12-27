@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import threading
+from io import BytesIO
+
+import icon_assets
 
 
 class TrayStartupError(RuntimeError):
@@ -12,16 +15,16 @@ def start_tray(on_restore, on_exit, timeout: float = 5.0):
     """Create and start a real tray icon, returning only after it reports ready."""
     try:
         import pystray
-        from PIL import Image, ImageDraw
+        from PIL import Image
     except ImportError as exc:
         raise TrayStartupError(
             "The system-tray support is unavailable. Keep Reza VPN open and reinstall the current app package."
         ) from exc
 
-    image = Image.new("RGBA", (64, 64), (23, 105, 170, 255))
-    draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((5, 5, 59, 59), radius=13, fill=(23, 105, 170, 255))
-    draw.text((17, 15), "R", fill=(255, 255, 255, 255), stroke_width=1)
+    try:
+        image = Image.open(BytesIO(icon_assets.load_icon_png_bytes())).convert("RGBA")
+    except Exception as exc:
+        raise TrayStartupError(f"The Reza VPN tray artwork could not be loaded: {exc}") from exc
 
     ready = threading.Event()
     startup_error: list[Exception] = []

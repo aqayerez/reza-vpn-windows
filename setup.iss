@@ -16,6 +16,7 @@ OutputBaseFilename=RezaVPN-Setup
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 WizardStyle=modern
+SetupIconFile=build-assets\reza-vpn-icon.ico
 UninstallDisplayIcon={app}\RezaVPN.exe
 CloseApplications=yes
 RestartApplications=no

@@ -2,6 +2,7 @@ __pycache__/
 *.py[cod]
 *.spec
 build/
+build-assets/
 dist/
 .venv/
 venv/

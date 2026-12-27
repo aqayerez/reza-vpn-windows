@@ -23,14 +23,17 @@ A GitHub Actions workflow at `.github/workflows/windows-build.yml` runs the port
 
 The Inno Setup wizard installs the standalone GUI per-user under Local AppData (no administrator rights required for the GUI itself), offers an optional desktop shortcut, and can launch the GUI after setup. Installing Cloudflare WARP remains a separate, manual step on Cloudflare's official site.
 
-For a local Windows x64 build, with Python 3.12, PyInstaller and Inno Setup installed:
+For a local Windows x64 build, with Python 3.12 and Inno Setup installed:
 
 ```powershell
-python -m unittest discover -s tests -v
 python -m pip install -r requirements-build.txt
-python -m PyInstaller --noconfirm --clean --onefile --windowed --collect-submodules pystray --name RezaVPN app.py
+python -m unittest discover -s tests -v
+python build_icon.py --output-dir build-assets
+python -m PyInstaller --noconfirm --clean --onefile --windowed --collect-submodules pystray --add-data "build-assets/reza-vpn-icon.png;assets" --icon "build-assets/reza-vpn-icon.ico" --name RezaVPN app.py
 iscc /Qp setup.iss
 ```
+
+The checked-in base64 PNG is the single artwork source. The build helper decodes it into the PNG bundled for runtime window/tray use and creates the multi-resolution ICO used by the executable and installer. Source runs decode the base64 asset directly; the frozen one-file executable reads the binary PNG from PyInstaller's extraction directory.
 
 The standalone exe is produced under `dist\RezaVPN.exe`; Inno Setup creates `dist\RezaVPN-Setup.exe`.
 
