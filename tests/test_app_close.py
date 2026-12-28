@@ -14,7 +14,32 @@ class AppCloseTests(unittest.TestCase):
         instance._tray_icon = None
         instance._close_dialog = None
         instance._events = queue.Queue()
+        instance._buttons = []
+        instance.status_var = Mock()
         return instance
+
+    def test_busy_close_dialog_exit_enables_after_operation_finishes(self):
+        instance = self.make_app(busy=True)
+        dialog = Mock()
+        exit_button = Mock()
+        background_button = Mock()
+        cancel_button = Mock()
+        button_factory = Mock(
+            side_effect=[exit_button, background_button, cancel_button]
+        )
+        with (
+            patch("app.tk.Toplevel", return_value=dialog),
+            patch("app.ttk.Frame", return_value=Mock()),
+            patch("app.ttk.Label", return_value=Mock()),
+            patch("app.ttk.Button", button_factory),
+        ):
+            instance._on_window_close()
+
+        self.assertEqual(button_factory.call_args_list[0].kwargs["state"], "disabled")
+        # A completion event is applied through Tk's main-thread event poll.
+        instance._events.put(("finished", "Refresh", "Done", None))
+        instance._poll_events()
+        exit_button.configure.assert_called_once_with(state="normal")
 
     def test_tray_failure_keeps_window_visible(self):
         instance = self.make_app()

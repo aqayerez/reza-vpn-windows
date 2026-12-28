@@ -160,6 +160,9 @@ class RezaVPNApp(CloseLifecycle):
 
     def _finish(self, action_name: str, result: str | None, error: Exception | None) -> None:
         self.busy = False
+        # _finish is dispatched by _poll_events on Tk's main thread, so the
+        # dialog control is updated here without any worker-thread Tk calls.
+        self._sync_close_dialog_exit_state()
         for button in self._buttons:
             button.configure(state="normal")
         if error is not None:

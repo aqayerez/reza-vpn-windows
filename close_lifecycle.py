@@ -25,8 +25,13 @@ class CloseLifecycle:
         ).pack(anchor="w", pady=(8, 14))
         row = ttk.Frame(body)
         row.pack(fill="x")
-        ttk.Button(row, text="Exit app", command=self._choose_exit,
-                   state="disabled" if self.busy else "normal").pack(side="left", padx=(0, 8))
+        self._close_exit_button = ttk.Button(
+            row,
+            text="Exit app",
+            command=self._choose_exit,
+            state="disabled" if self.busy else "normal",
+        )
+        self._close_exit_button.pack(side="left", padx=(0, 8))
         ttk.Button(row, text="Run in background", command=self._choose_background).pack(side="left", padx=(0, 8))
         ttk.Button(row, text="Cancel", command=self._cancel_close).pack(side="right")
         if self.busy:
@@ -34,8 +39,15 @@ class CloseLifecycle:
         dialog.grab_set()
         dialog.focus_set()
 
+    def _sync_close_dialog_exit_state(self) -> None:
+        """Keep the open close dialog's Exit control in sync with operation state."""
+        button = getattr(self, "_close_exit_button", None)
+        if button is not None:
+            button.configure(state="disabled" if self.busy else "normal")
+
     def _close_dialog_done(self) -> None:
         dialog, self._close_dialog = self._close_dialog, None
+        self._close_exit_button = None
         if dialog is not None:
             try:
                 dialog.grab_release()
