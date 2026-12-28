@@ -8,14 +8,14 @@ A small English-language GUI that asks **Cloudflare's official WARP CLI** to reg
 
 1. On a supported Windows x64 computer, choose **Setup WARP…**. After confirmation, the app opens Cloudflare's official consumer WARP documentation: <https://developers.cloudflare.com/warp-client/get-started/>.
 2. Read Cloudflare's instructions and install WARP yourself from its official page. The vendor installer may show Windows UAC; review and approve that prompt yourself if you choose. Reza VPN does not download or launch the vendor installer, request elevation, suppress UAC, or bypass it.
-3. Return to Reza VPN and select **Refresh**. The WARP CLI must be installed and accessible.
+3. Return to Reza VPN and select **Refresh**. Reza VPN looks only for `warp-cli.exe` in Cloudflare's expected `Program Files` / `Program Files (x86)` install location; it deliberately does not run a same-named executable found elsewhere on `PATH`. Custom install locations are not currently supported. Finding a file at the expected path does **not** verify its Authenticode signature or prove its publisher; this app does not perform that signature check.
 4. Choose **Register device…** and confirm. Then choose **Connect…** and confirm. Reza VPN requests `warp-cli mode warp+doh`, `warp-cli tunnel protocol set MASQUE`, verifies the reported settings, and then issues `warp-cli connect`.
 5. Use **Refresh** to read CLI status/settings, or **Disconnect…** to request a disconnect.
 6. Closing the window offers **Exit app**, **Run in background**, or **Cancel**. Background mode places a working icon in the Windows notification area; its menu restores the window or exits the app. The window is only hidden after the tray icon reports ready. If tray startup fails, the app stays open and displays the error. Exiting closes this control panel; it does **not** disconnect WARP. An in-progress GUI operation prevents exit until it finishes.
 
 Register, connect, and disconnect each require an explicit confirmation in the GUI. A command failure, timeout, missing CLI, unrecognized status, or unconfirmed setting is shown as unconfirmed—not as success. Registration here is for the consumer WARP client; this app does not enroll a device into an organization's Zero Trust team.
 
-Cloudflare may change its CLI output or commands. If the app cannot recognize a value or command, check Cloudflare's current documentation and the installed client's own `warp-cli --help`; do not infer a connected state from this app's window alone.
+Cloudflare may change its CLI output or commands. Device registration is treated as confirmed only when `warp-cli registration show` includes a non-empty `Device ID` field and no negative registration message; the app does not display or log the identifier. If the expected field is missing or the output format changes, registration is treated as unconfirmed. If the app cannot recognize a value or command, check Cloudflare's current documentation and the installed client's own `warp-cli --help`; do not infer a connected state from this app's window alone.
 
 ## Windows build and installer
 
