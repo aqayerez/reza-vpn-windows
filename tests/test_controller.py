@@ -18,22 +18,42 @@ class ParseTests(unittest.TestCase):
         self.assertIsNone(controller.parse_protocol("Tunnel protocol: unsupported"))
         self.assertIsNone(controller.parse_mode("No mode field"))
 
-    def test_registration_detection(self):
-        self.assertTrue(controller.registration_missing("Device is not registered"))
-        self.assertFalse(controller.registration_missing("Registration: active"))
+    def test_registration_requires_anchored_nonempty_device_id_and_no_negative(self):
+        self.assertTrue(controller.registration_confirmed("Account type: Free\nDevice ID: abc-123"))
+        self.assertTrue(controller.registration_confirmed("  Device ID :  00042  \nAccount type: Free"))
+        self.assertFalse(controller.registration_confirmed("Device ID:"))
+        self.assertFalse(controller.registration_confirmed("Device ID\n: abc-123"))
+        self.assertFalse(controller.registration_confirmed("Registration: active"))
+        self.assertFalse(controller.registration_confirmed("prefix Device ID: abc-123"))
+        self.assertFalse(controller.registration_confirmed("Device ID: abc-123\nDevice is not registered"))
+        self.assertFalse(controller.registration_confirmed("Device ID: abc-123\nNo registration found"))
 
 
 class CliTests(unittest.TestCase):
-    def test_resolve_prefers_documented_cloudflare_install_path_over_path(self):
+    def test_resolve_uses_expected_cloudflare_install_path(self):
         with (
             patch.dict(controller.os.environ, {"ProgramFiles": r"C:\Program Files"}, clear=True),
             patch.object(controller.Path, "is_file", return_value=True),
-            patch("controller.shutil.which") as which,
         ):
             resolved = controller.resolve_cli()
         self.assertIn("Cloudflare", resolved)
         self.assertTrue(resolved.endswith("warp-cli.exe"))
-        which.assert_not_called()
+
+    def test_resolve_does_not_use_path_fallback(self):
+        with (
+            patch.dict(controller.os.environ, {"PATH": r"C:\untrusted-bin"}, clear=True),
+            patch.object(controller.Path, "is_file", return_value=False),
+        ):
+            self.assertIsNone(controller.resolve_cli())
+
+    def test_resolve_supports_program_files_x86(self):
+        with (
+            patch.dict(controller.os.environ, {"ProgramFiles(x86)": r"C:\Program Files (x86)"}, clear=True),
+            patch.object(controller.Path, "is_file", return_value=True),
+        ):
+            resolved = controller.resolve_cli()
+        self.assertIn("Cloudflare", resolved)
+        self.assertTrue(resolved.endswith("warp-cli.exe"))
 
     @patch("controller.subprocess.run")
     @patch("controller.resolve_cli", return_value="C:\\Cloudflare\\warp-cli.exe")
@@ -66,7 +86,7 @@ class CliTests(unittest.TestCase):
     def test_connect_confirms_state_and_caveat(self, run):
         settings = "Mode: WarpWithDnsOverHttps\nTunnel protocol: MASQUE"
         run.side_effect = [
-            "Registration: active",  # registration show
+            "Device ID: test-id-123",  # registration show; app must not expose this value
             "",  # set mode
             "",  # set protocol
             settings,  # verify configured settings
@@ -77,13 +97,14 @@ class CliTests(unittest.TestCase):
         result = controller.connect_workflow()
         self.assertIn("CLI reports Connected", result)
         self.assertIn("does not independently verify", result)
+        self.assertNotIn("test-id-123", result)
         self.assertEqual(run.call_args_list[1].args, ("mode", "warp+doh"))
         self.assertEqual(run.call_args_list[2].args, ("tunnel", "protocol", "set", "MASQUE"))
 
     @patch("controller.run_cli")
     def test_connect_aborts_when_masque_not_confirmed(self, run):
         run.side_effect = [
-            "Registration: active", "", "", "Mode: WarpWithDnsOverHttps\nTunnel protocol: WireGuard"
+            "Device ID: test-id-123", "", "", "Mode: WarpWithDnsOverHttps\\nTunnel protocol: WireGuard"
         ]
         with self.assertRaisesRegex(controller.WarpError, "MASQUE was not confirmed"):
             controller.connect_workflow()
@@ -113,6 +134,23 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual([call.args for call in run.call_args_list], [
             ("registration", "new"), ("registration", "show")
         ])
+
+    @patch("controller.run_cli")
+    def test_registration_rejects_unrecognized_show_output(self, run):
+        run.side_effect = ["", "Account type: Free"]
+        with self.assertRaisesRegex(controller.WarpError, "format may have changed"):
+            controller.register_workflow()
+        self.assertEqual([call.args for call in run.call_args_list], [
+            ("registration", "new"), ("registration", "show")
+        ])
+
+    @patch("controller.run_cli")
+    def test_connect_rejects_negative_registration_even_with_device_id(self, run):
+        run.return_value = "Device ID: private-test-id\\nDevice is not registered"
+        with self.assertRaisesRegex(controller.WarpError, "registration was not confirmed") as caught:
+            controller.connect_workflow()
+        self.assertNotIn("private-test-id", str(caught.exception))
+        self.assertEqual(run.call_args_list[0].args, ("registration", "show"))
 
     @patch("controller.run_cli")
     def test_refresh_can_report_values_without_claiming_expected_settings(self, run):
