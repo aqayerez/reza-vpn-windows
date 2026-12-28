@@ -3,13 +3,11 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 import time
 from pathlib import Path
 
 APP_NAME = "Reza VPN"
-CLI = "warp-cli"
 TIMEOUT_SECONDS = 25
 EXPECTED_MODE = "WarpWithDnsOverHttps"
 
@@ -19,16 +17,14 @@ class WarpError(RuntimeError):
 
 
 def resolve_cli() -> str | None:
-    """Prefer Cloudflare's install path, then fall back to its PATH entry."""
+    """Resolve only the expected install path; this does not verify Authenticode."""
     for variable in ("ProgramFiles", "ProgramFiles(x86)"):
         root = os.environ.get(variable)
         if root:
             candidate = Path(root) / "Cloudflare" / "Cloudflare WARP" / "warp-cli.exe"
             if candidate.is_file():
                 return str(candidate)
-    # Cloudflare adds warp-cli to PATH. Use this only when the documented
-    # install location is absent (for custom installations or future layouts).
-    return shutil.which("warp-cli.exe") or shutil.which(CLI)
+    return None
 
 
 def parse_protocol(settings: str) -> str | None:
@@ -60,15 +56,27 @@ def parse_connection(status: str) -> str:
     return "unknown"
 
 
-def registration_missing(output: str) -> bool:
-    return bool(re.search(r"not registered|registration (?:not found|does not exist)|no registration", output, re.I))
+def registration_confirmed(output: str) -> bool:
+    """Require a non-empty Device ID field and no explicit negative response.
+
+    Cloudflare documents Device ID in `registration show`. This checks the
+    anchored field without returning or logging its value. Unknown output
+    formats are deliberately treated as unconfirmed.
+    """
+    negative = r"not registered|registration (?:not found|does not exist)|no registration"
+    if not output.strip() or re.search(negative, output, re.I):
+        return False
+    return bool(re.search(r"^[ \t]*Device[ \t]+ID[ \t]*:[ \t]*\S[^\r\n]*$", output, re.I | re.M))
 
 
 def run_cli(*args: str, timeout: float = TIMEOUT_SECONDS) -> str:
     """Run the vendor CLI without a shell or implicit elevation."""
     executable = resolve_cli()
     if not executable:
-        raise WarpError("Cloudflare's warp-cli was not found. Use Setup WARP to open Cloudflare's official download page.")
+        raise WarpError(
+            "Cloudflare's warp-cli was not found in its expected Program Files location. "
+            "This app does not search PATH; use Setup WARP to open Cloudflare's official download page."
+        )
     try:
         result = subprocess.run(
             [executable, *args], check=False, capture_output=True, text=True,
@@ -130,8 +138,12 @@ def inspect_status(timeout: float = TIMEOUT_SECONDS) -> tuple[str, str | None, s
 
 def connect_workflow() -> str:
     registration = run_cli("registration", "show")
-    if not registration.strip() or registration_missing(registration):
-        raise WarpError("This device is not registered yet. Choose Register device first.")
+    if not registration_confirmed(registration):
+        raise WarpError(
+            "Device registration was not confirmed: expected a non-empty Device ID in CLI output "
+            "with no negative registration message. The output format may have changed; "
+            "choose Register device first or check Cloudflare's current CLI output."
+        )
     ensure_configuration()
     run_cli("connect")
     deadline = time.monotonic() + 15
@@ -154,8 +166,11 @@ def connect_workflow() -> str:
 def register_workflow() -> str:
     run_cli("registration", "new")
     registration = run_cli("registration", "show")
-    if not registration.strip() or registration_missing(registration):
-        raise WarpError("The CLI did not confirm a device registration. Check Cloudflare WARP and try again.")
+    if not registration_confirmed(registration):
+        raise WarpError(
+            "The CLI did not confirm device registration: expected a non-empty Device ID and no negative "
+            "registration message. The output format may have changed; check Cloudflare WARP and try again."
+        )
     mode, protocol = ensure_configuration()
     return (
         "The Cloudflare CLI completed device registration. Its settings report WARP + DNS-over-HTTPS mode "
